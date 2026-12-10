@@ -1,6 +1,57 @@
-# Navi Radar 0.2.2-auth-test
-認証試験専用。観測機能なし。公開MCPはOAuth必須。Councilは変更しない。
-Render Free: Build `pip install -r requirements.txt && python -m unittest discover -v` / Start `python server.py` / Health `/health`。
-環境変数: OAUTH_ISSUER（既存Auth0発行元）、OAUTH_AUDIENCE（実際のRender URL + /mcp）、ALLOWED_USER_ID（許可ユーザーのsub）。Render以外は RADAR_BASE_URL も必要。
-Auth0ではRadar専用のRegular Web ApplicationとAPIを使用。APIのIdentifierは実際のURLに一致させる。RS256、read:radar、専用Applicationのユーザー委任アクセスを設定。ChatGPTの表示したコールバックURLを正確に登録。トークンエンドポイントの認証方式はApplicationに合わせる。秘密値をGitHubに登録しない。
-合格条件: /health が200、未認証 /mcp が401、OAuth接続後 radar_status がok。外部観測APIは呼び出さない。ローカル認証試験のみ実施、MCP起動・実Auth0結合は未検証。
+# Navi Radar v0.3.0 | 統合観測プラグイン
+
+1 GitHub repository / 1 Render service / 1 MCP endpoint (`/mcp`)。Navi Councilとは独立。個人・非商用の読み取り用途に限定。有料APIへのフォールバックなし。**全MCP通信にOAuth必須。v0.2.2-auth-testで接続済みの認証設定を維持。v0.3.0の実環境検証は別途必要。**
+
+## 搭載機能（MCP tool 12個）
+
+| tool | 実装内容 | 注意 |
+|---|---|---|
+| radar_status | バージョン、直近のHTTP取得結果、ローカル制限 | 新規通信なし、HTTP成功と内容の有効性は別 |
+| radar_assess_route | 最大8地点、48時間以内、時間窓6時間以内、降雨予報判定 | 雨雲・路面・警報未確認、走行許可ではない |
+| radar_weather | 1–48時間、気温・湿度・降水量・確率・風・天気コード | モデル予報 |
+| radar_air_quality | PM2.5、PM10、NO₂、O₃の時間別モデル予報 | 実測ではない |
+| radar_geocode | 市区町村名の検索 | 候補から地点を確認、個人住所禁止 |
+| radar_rain_images | RainViewerの直近3フレームとカバレッジ画像へのURL | 画像の画素取得・自動判読なし、将来予報なし |
+| radar_official_feed | 気象庁・日銀・財務省・国交省の7フィード | 見出し・配信時刻・リンク、現在の警報状態や本文の地域適用は未解析 |
+| radar_earthquakes | USGS世界地震 M2.5以上・過去24時間 | 震度・津波警報の代替ではない |
+| radar_exchange_rate | Frankfurter日次為替参考値 | リアルタイムの売買レートではない |
+| radar_official_links | 道路、鉄道、在庫、雨雲、災害、経済、ニュースの公式確認先 | LINK_ONLY。取得したデータではない |
+| radar_feed_bundle | 最大3つの公式フィードを同時指定（順次取得）、各1〜10件 | 部分失敗はPARTIALとして明示 |
+| radar_local_overview | 気象・大気質・雨雲画像リンクをまとめて取得、1〜12時間 | 雨雲画像の解析・安全判定はしない |
+
+### 未搭載（明示的な制約）
+- 道路の渋滞・規制・鉄道の遅延の直接取得。JARTICのAPIは利用規約への同意が必要なものがあり、ODPTは利用者登録・キー取得とデータセット別の条件確認が必要。
+- 店舗在庫の直接取得、一般ニュースの網羅的検索、株価、日銀統計の数値API（RSS見出しは対応）。
+- 雨雲の画像解析、接近判定、気象警報の現在の有効・解除状態、津波警報の対象地域、緊急地震速報の即時通知。防災・安全判断は気象庁等の最新公式情報で確認する。長期XMLフィードは毎時更新。
+- 自動巡回・プッシュ通知・Navi Memoryへの自動保存・既存タスクとの連携。
+- v0.3.0のMCP実環境接続、外部データとの結合試験。
+
+## 更新手順（認証済み v0.2.2-auth-test から）
+
+1. 更新用ZIPの7ファイルを解凍し、既存の `navi-radar` リポジトリのルートにアップロードしてCommit changes。`server.py` と `README.md` は上書き、`radar.py`, `observations.py`, `test_radar.py`, `test_observations.py`, `test_bundles.py` は追加。認証関連4ファイル（`radar_auth.py`, `requirements.txt`, `render.yaml`, `test_radar_auth.py`）は変更しない。
+2. Renderで既存サービスの最新コミットをデプロイ。自動デプロイされない場合は Manual Deploy → Deploy latest commit。既存の環境変数・URL・Free設定・Build/Start Commandを維持する。新しいサービスやAPIキーは不要。
+3. デプロイログで単体試験77件とサービス起動を確認する。`/health` が200、未認証 `/mcp` が401、ChatGPTの既存接続で `radar_status` が `status: ok` / `version: 0.3.0` を返すことを確認する。古いツール一覧だけ表示される場合は既存プラグインのツール更新を確認する。削除・再登録やAuth0の変更を最初の対応にしない。
+4. 公開都市を使った実API試験で個別の観測機能を確認する。接続障害ならRenderのログを確認し、必要に応じて直前の動作確認済みコミットへ戻す。認証試験版の成功は観測APIの成功を意味しない。
+5. 完全版ZIPは予備保管用。`smoke.py` は完全版に含む手動の実API試験用であり、ビルド時には実行しない。ローカル起動にも既存のOAuth環境変数と `RADAR_BASE_URL` が必要。キーや個人データをGitHubへ登録しない。
+
+## 安全設計と制限
+- HTTP先は固定の許可リストのみ。任意URL取得・ファイル操作・購入・アカウント操作なし。外部リダイレクトを追わない。XML DTD/ENTITYを拒否。フィード本文は信頼できない外部データとして扱う。
+- 座標は小数2桁に丸めて送信。正確な自宅・職場や個人スケジュール、機密は入力しない。コードは永続保存をしないが、プロバイダー・ホスティングのログまで制御できない。ラベルは一般地名のみ。
+- 取得時刻はJST、予報/発表/観測の時刻とは別。外部通信失敗・形式異常はUNAVAILABLE/HOLD。空フィードは異常なしと解釈しない。取得結果は最大64キャッシュ、キャッシュTTL原則300秒、為替900秒。降雨判定側は180秒。
+- 観測APIはプロセス内で24h最大240通信、毎分最大12通信。降雨判定は別枠で地点カウント300/24h、32/分。いずれも再起動で消えるため永続的な課金・プロバイダー利用上限の保証ではない。自動再試行なし。
+- 降雨判定は前版互換。降水確率>40%、降水量>0、雨雪雷コード→AVOID。0<確率<=40、霧、欠測→HOLD。全点0かつ降水なし→NO_RAIN_SIGNAL（レーダー等未確認、走行許可ではない）。
+
+## 参照仕様・出典
+- Open-Meteo: https://open-meteo.com/en/docs 、https://open-meteo.com/en/docs/air-quality-api 、https://open-meteo.com/en/docs/geocoding-api 、https://open-meteo.com/ （非商用無料、API利用条件参照）。大気質はCAMS、地名はGeoNamesに帰属。
+- 気象庁: https://xml.kishou.go.jp/xmlpull.html 、https://www.jma.go.jp/bosai/rain/ 。配信遅延・停止あり。XML仕様・利用条件を順守。
+- RainViewer: https://www.rainviewer.com/api.html 、https://www.rainviewer.com/api/weather-maps-api.html 。Weather data by RainViewer (https://www.rainviewer.com/) を表示。個人・教育向け、カバレッジ・可用性保証なし。
+- USGS: https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php
+- 日本銀行: https://www.boj.or.jp/about/abouthp.htm 、https://www.stat-search.boj.or.jp/
+- 財務省: https://www.mof.go.jp/about_mof/rss/index.html
+- 国交省: https://www.mlit.go.jp/page/rssinfo.html
+- Frankfurter: https://frankfurter.dev/ （参照レート提供元の条件も参照）
+- JARTIC: https://www.jartic.or.jp/service/opendata/ 、ODPT: https://developer.odpt.org/ 、バンダイ: https://www.gashapon.jp/shop/gplus.php
+- MCP Python SDK: https://github.com/modelcontextprotocol/python-sdk （1.x FastMCP、streamable-http）
+
+## 検証結果
+2026-12-10: Python 77件合格（降雨23、観測30、認証16、新規7＋静的MCP構成1）。構文検査合格。既存のGitHub上の認証ファイル・依存関係・Render設定・認証テストのGit blob SHAと完全版の対応ファイルが一致。MCP SDKは作業環境に未インストールのため、v0.3.0のMCP実起動・ChatGPT接続・観測API実通信は未検証。v0.2.2-auth-testの実接続は成功済み。既存タスク・Council・Auth0・Render設定は変更していない。
