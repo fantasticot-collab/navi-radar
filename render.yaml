@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: navi-radar
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt && python -m unittest discover -v
+    startCommand: python server.py
+    healthCheckPath: /health
+    envVars:
+      - key: OAUTH_ISSUER
+        sync: false
+      - key: OAUTH_AUDIENCE
+        sync: false
+      - key: ALLOWED_USER_ID
+        sync: false
