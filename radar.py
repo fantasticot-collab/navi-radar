@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
-VERSION = '0.3.0'
+VERSION = '0.3.1'
 SOURCE = 'https://api.open-meteo.com/v1/forecast'
 JST = timezone(timedelta(hours=9))
 FIELDS = ('precipitation_probability', 'precipitation', 'weather_code')
@@ -18,6 +18,7 @@ CACHE = {}
 MAX_POINTS=8
 MAX_BODY=512_000
 CACHE_TTL=180
+MAX_GRID_DISTANCE_KM=15.0  # provisional route quality gate, not model accuracy
 
 class DataError(Exception): pass
 class NoRedirect(HTTPRedirectHandler):
@@ -26,6 +27,14 @@ class NoRedirect(HTTPRedirectHandler):
 
 def number(x, lo, hi):
     return isinstance(x,(int,float)) and not isinstance(x,bool) and math.isfinite(x) and lo <= x <= hi
+
+def grid_distance_km(lat, lon, grid_lat, grid_lon):
+    """Great-circle distance, including across the international date line."""
+    a, b = math.radians(lat), math.radians(grid_lat)
+    dlat = b - a
+    dlon = math.radians((grid_lon-lon+180)%360-180)
+    h = math.sin(dlat/2)**2 + math.cos(a)*math.cos(b)*math.sin(dlon/2)**2
+    return 6371.0088 * 2 * math.asin(math.sqrt(max(0.0, min(1.0, h))))
 
 def stamp(s):
     if not isinstance(s,str) or len(s)>40: raise ValueError('時刻はISO 8601形式で指定してください')
@@ -89,12 +98,14 @@ def assess_one(data, point):
     try:
         # Open-Meteo returns model grid coordinates, not necessarily exact requested coords.
         if not number(data.get('latitude'),-90,90) or not number(data.get('longitude'),-180,180): raise DataError('missing_grid_coordinates')
-        if abs(data['latitude']-lat)>0.5 or abs((data['longitude']-lon+180)%360-180)>0.5: raise DataError('grid_mismatch')
         result['model_grid']=[data['latitude'],data['longitude']]
+        distance=grid_distance_km(lat,lon,*result['model_grid'])
+        result['model_grid_distance_km']=round(distance,3)
+        if distance>MAX_GRID_DISTANCE_KM: raise DataError('grid_mismatch')
         if data.get('utc_offset_seconds')!=0: raise DataError('unexpected_timezone')
         h=data['hourly']; units=data['hourly_units']; ts=h['time']
         if units.get('precipitation_probability')!='%' or units.get('precipitation')!='mm' or units.get('weather_code')!='wmo code': raise DataError('unexpected_units')
-        if not isinstance(ts,list) or len(ts)>200 or any(type(t) is not int for t in ts) or any(y-x!=3600 for x,y in zip(ts,ts[1:])): raise DataError('invalid_hourly_timeline')
+        if not isinstance(ts,list) or len(ts)>200 or any(type(t) is not int or t%3600!=0 for t in ts) or any(y-x!=3600 for x,y in zip(ts,ts[1:])): raise DataError('invalid_hourly_timeline')
         if any(not isinstance(h.get(f),list) or len(h[f])!=len(ts) for f in FIELDS): raise DataError('invalid_field_lengths')
         # Precipitation values refer to the preceding hour. Include the floor boundary
         # conservatively for instantaneous WMO code and recent road-wetting potential.
@@ -120,7 +131,7 @@ def assess_one(data, point):
 
 def assess_route(points, *, now=None, fetcher=fetch):
     now=time.time() if now is None else now
-    base={'version':VERSION,'source':'Open-Meteo Forecast API (CC BY 4.0; non-commercial free tier)','source_url':SOURCE,'radar_checked':False,'road_surface_checked':False,'model_run_time':None,'recommendation':'TRAIN_OR_VERIFY','disclaimer':'予報モデルのみ。レーダー・路面・気象警報を別途確認。NO_RAIN_SIGNALは走行許可ではない。'}
+    base={'version':VERSION,'source':'Open-Meteo Forecast API (CC BY 4.0; non-commercial free tier)','source_url':SOURCE,'radar_checked':False,'road_surface_checked':False,'model_run_time':None,'model_run_time_verified':False,'forecast_quality':'model_only','max_grid_distance_km':MAX_GRID_DISTANCE_KM,'recommendation':'TRAIN_OR_VERIFY','disclaimer':'予報モデルのみ。レーダー・路面・気象警報を別途確認。NO_RAIN_SIGNALは走行許可ではない。'}
     try: validated=validate_points(points,now)
     except (ValueError,TypeError,OverflowError) as e: return dict(base,status='HOLD',error=str(e),points=[])
     coords=list(dict.fromkeys((p[1],p[2]) for p in validated))
