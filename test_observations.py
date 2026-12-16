@@ -23,13 +23,13 @@ class Observations(unittest.TestCase):
     def test_feed_failure(self): self.assertEqual(o.feed('mof',fetcher=fail)['status'],'UNAVAILABLE')
     def maps(self): return {'host':'https://tilecache.rainviewer.com','radar':{'past':[{'time':int(NOW-600),'path':f'/v2/radar/{int(NOW-600)}'}]}}
     def test_radar(self):
-        r=o.radar_frames(35,139,fetcher=fake(self.maps())); self.assertEqual(r['status'],'OK');self.assertFalse(r['radar_interpreted']);self.assertIn('/35.00/139.00/',r['frames'][0]['image_url'])
+        r=o.radar_frames(35,139,fetcher=fake(self.maps()),clock=lambda:NOW); self.assertEqual(r['status'],'OK');self.assertFalse(r['radar_interpreted']);self.assertIn('/35.00/139.00/',r['frames'][0]['image_url'])
     def test_radar_bad_host(self):
-        d=self.maps();d['host']='https://example.org';self.assertEqual(o.radar_frames(35,139,fetcher=fake(d))['status'],'UNAVAILABLE')
+        d=self.maps();d['host']='https://example.org';self.assertEqual(o.radar_frames(35,139,fetcher=fake(d),clock=lambda:NOW)['status'],'UNAVAILABLE')
     def test_radar_stale(self):
-        d=self.maps();d['radar']['past'][0]['time']=int(NOW-20000);self.assertEqual(o.radar_frames(35,139,fetcher=fake(d))['status'],'UNAVAILABLE')
+        d=self.maps();d['radar']['past'][0]['time']=int(NOW-20000);self.assertEqual(o.radar_frames(35,139,fetcher=fake(d),clock=lambda:NOW)['status'],'UNAVAILABLE')
     def test_radar_bad_path(self):
-        d=self.maps();d['radar']['past'][0]['path']='/v2/radar/../../';self.assertEqual(o.radar_frames(35,139,fetcher=fake(d))['status'],'UNAVAILABLE')
+        d=self.maps();d['radar']['past'][0]['path']='/v2/radar/../../';self.assertEqual(o.radar_frames(35,139,fetcher=fake(d),clock=lambda:NOW)['status'],'UNAVAILABLE')
     def test_radar_invalid(self): self.assertEqual(o.radar_frames(100,139)['status'],'INVALID_INPUT')
     def test_quake(self):
         d={'type':'FeatureCollection','features':[{'properties':{'mag':4.5,'time':NOW*1000,'place':'A'},'geometry':{'coordinates':[139,35,12]}}]};r=o.earthquake(fetcher=fake(d));self.assertEqual(r['events'][0]['depth_km'],12)

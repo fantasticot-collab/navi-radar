@@ -34,6 +34,9 @@ LINKS = {
 ALLOWED={u for u,_ in FEEDS.values()}|{MAPS,FX,USGS,FORECAST,AIR,GEO}
 _LOCK=threading.Lock(); _CACHE={}; _CALLS=[]; _HEALTH={}
 _MAX=2_000_000
+RADAR_MAX_FRAME_AGE=1200  # provisional: 20 minutes
+RADAR_MAX_FUTURE_SKEW=120
+RADAR_METADATA_TTL=300
 
 def retrieve(url, params=None, ttl=300):
     if url not in ALLOWED: raise DataError('unapproved_endpoint')
@@ -104,20 +107,24 @@ def feed(name, limit=12, fetcher=retrieve):
         return envelope(url,t,c,source=label,entries=rows,notice='公開フィードの見出し・発表時刻。順序は配信元のまま。空でも警報解除・災害なしを意味しない。JMA長期フィードは毎時更新。現在の警報状態や本文の地域適用は未解析。')
     except Exception as e: return error(url,e)
 
-def radar_frames(latitude,longitude,fetcher=retrieve):
+def radar_frames(latitude,longitude,fetcher=retrieve, *, clock=time.time):
     if not number(latitude,-85,85) or not number(longitude,-180,180): return {'status':'INVALID_INPUT'}
     lat,lon=round(latitude,2),round(longitude,2)
     try:
-        data,t,c=get_json(MAPS,ttl=300,fetcher=fetcher)
+        data,t,c=get_json(MAPS,ttl=RADAR_METADATA_TTL,fetcher=fetcher)
+        now=clock()
+        if not number(t,now-RADAR_METADATA_TTL,now+RADAR_MAX_FUTURE_SKEW): raise DataError('stale_or_invalid_radar_metadata')
         if data.get('host')!='https://tilecache.rainviewer.com': raise DataError('unexpected_tile_host')
         frames=[]
         for f in data['radar']['past']:
             ts,path=f.get('time'),f.get('path')
-            if type(ts) is not int or not t-4*3600<=ts<=t+300 or not isinstance(path,str) or not re.fullmatch(r'/v2/radar/\d{8,15}',path): continue
+            if type(ts) is not int or not now-4*3600<=ts<=now+RADAR_MAX_FUTURE_SKEW or not isinstance(path,str) or not re.fullmatch(r'/v2/radar/[0-9a-fA-F]{8,64}',path): continue
             frames.append({'frame_generated_at_jst':jst(ts),'frame_unix':ts,'image_url':f"https://tilecache.rainviewer.com{path}/256/7/{lat:.2f}/{lon:.2f}/2/0_0.png"})
         if not frames: raise DataError('no_recent_frames')
         frames.sort(key=lambda f:f['frame_unix'])
-        return envelope(MAPS,t,c,source='Weather data by RainViewer',attribution_url='https://www.rainviewer.com/',frames=frames[-3:],latest_frame_age_seconds=round(t-frames[-1]['frame_unix']),coverage_url=f'https://tilecache.rainviewer.com/v2/coverage/0/256/7/{lat:.2f}/{lon:.2f}/0/0_0.png',image_bytes_fetched=False,radar_interpreted=False,notice='観測合成画像のリンクのみ。画像未取得・未解析。フレーム生成時刻は個々の観測時刻ではない。カバレッジ・降雨・将来予報を断定しない。')
+        latest_age=max(0,now-frames[-1]['frame_unix'])
+        if latest_age>RADAR_MAX_FRAME_AGE: raise DataError('stale_radar_frame')
+        return envelope(MAPS,t,c,source='Weather data by RainViewer',attribution_url='https://www.rainviewer.com/',frames=frames[-3:],latest_frame_age_seconds=round(latest_age),age_evaluated_at_jst=jst(now),metadata_age_seconds=round(max(0,now-t)),frame_age_limit_seconds=RADAR_MAX_FRAME_AGE,coverage_url=f'https://tilecache.rainviewer.com/v2/coverage/0/256/7/{lat:.2f}/{lon:.2f}/0/0_0.png',image_bytes_fetched=False,radar_interpreted=False,notice='観測合成画像のリンクのみ。画像未取得・未解析。フレーム生成時刻は個々の観測時刻ではない。カバレッジ・降雨・将来予報を断定しない。')
     except Exception as e: return error(MAPS,e)
 
 def earthquake(limit=10,fetcher=retrieve):
