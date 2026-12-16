@@ -1,8 +1,9 @@
 """Navi Radar: forecast-only, conservative route assessment."""
 from __future__ import annotations
-import json, math, threading, time
+import json, logging, math, threading, time
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
+from urllib.error import HTTPError
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 VERSION = '0.3.1'
@@ -81,6 +82,9 @@ def fetch(coords):
             raw=res.read(MAX_BODY+1)
         if len(raw)>MAX_BODY: raise DataError('response_too_large')
         payload=json.loads(raw)
+    except HTTPError as e:
+        logging.getLogger(__name__).warning('route_forecast_upstream_http status=%d', e.code)
+        raise DataError(f'forecast_unavailable:HTTP_{e.code}') from None
     except DataError: raise
     except Exception as e: raise DataError('forecast_unavailable:'+type(e).__name__) from None
     data=payload if isinstance(payload,list) else [payload]

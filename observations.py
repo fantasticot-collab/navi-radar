@@ -1,7 +1,8 @@
 """Bounded, read-only public data adapters. No arbitrary URL inputs."""
 from __future__ import annotations
-import json, math, re, threading, time
+import json, logging, math, re, threading, time
 from datetime import datetime, timezone, date
+from urllib.error import HTTPError
 from urllib.request import Request, build_opener
 from urllib.parse import urlencode, urlsplit
 from xml.etree import ElementTree as ET
@@ -51,6 +52,10 @@ def retrieve(url, params=None, ttl=300):
         req=Request(key,headers={'User-Agent':'NaviRadar/0.2 (personal non-commercial)','Accept':'application/json, application/atom+xml, application/rss+xml, application/xml, text/xml, */*'})
         with build_opener(NoRedirect()).open(req,timeout=9) as res: raw=res.read(_MAX+1)
         if len(raw)>_MAX: raise DataError('response_too_large')
+    except HTTPError as e:
+        with _LOCK: _HEALTH[url]={'status':'http_error','http_status':e.code,'checked_at_jst':jst(time.time())}
+        logging.getLogger(__name__).warning('observation_upstream_http endpoint=%s status=%d', url, e.code)
+        raise DataError(f'fetch_failed:HTTP_{e.code}') from None
     except Exception as e:
         with _LOCK: _HEALTH[url]={'status':'fetch_failed','checked_at_jst':jst(time.time())}
         raise DataError('fetch_failed:'+type(e).__name__) from None
