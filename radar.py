@@ -1,11 +1,12 @@
 """Navi Radar: forecast-only, conservative route assessment."""
 from __future__ import annotations
-import json, math, threading, time
+import json, math, threading, time, logging
 from datetime import datetime, timedelta, timezone
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
-VERSION = '0.3.1'
+VERSION = '0.3.2-rc1'
 SOURCE = 'https://api.open-meteo.com/v1/forecast'
 JST = timezone(timedelta(hours=9))
 FIELDS = ('precipitation_probability', 'precipitation', 'weather_code')
@@ -24,6 +25,46 @@ class DataError(Exception): pass
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         raise DataError('unexpected_redirect')
+
+# Transport timeout is a socket-operation timeout, not a wall-clock deadline.
+UPSTREAM_TIMEOUT_SECONDS = 25
+TRANSPORT_LOG = logging.getLogger('uvicorn.error')
+
+def read_public(req, max_body, *, opener=None):
+    """Read a bounded public response; never log query strings or response bodies."""
+    start = time.monotonic()
+    host = urlsplit(req.full_url).hostname
+    status = None
+    outcome = 'internal_error'
+    try:
+        with (opener if opener is not None else build_opener(NoRedirect())).open(
+                req, timeout=UPSTREAM_TIMEOUT_SECONDS) as res:
+            status = res.getcode()
+            raw = res.read(max_body + 1)
+        if len(raw) > max_body:
+            raise DataError('response_too_large')
+        outcome = 'http_ok_not_schema_verified'
+        return raw
+    except HTTPError as e:
+        status = e.code
+        outcome = 'http_error:' + str(e.code)
+        e.close()
+        raise DataError(outcome) from None
+    except URLError as e:
+        outcome = 'upstream_timeout' if isinstance(e.reason, TimeoutError) else 'network_error:' + type(e.reason).__name__
+        raise DataError(outcome) from None
+    except TimeoutError:
+        outcome = 'upstream_timeout'
+        raise DataError(outcome) from None
+    except DataError as e:
+        outcome = str(e)
+        raise
+    except OSError as e:
+        outcome = 'network_error:' + type(e).__name__
+        raise DataError(outcome) from None
+    finally:
+        TRANSPORT_LOG.info('radar_upstream host=%s status=%s outcome=%s elapsed_ms=%d',
+                           host, status, outcome, round((time.monotonic()-start)*1000))
 
 def number(x, lo, hi):
     return isinstance(x,(int,float)) and not isinstance(x,bool) and math.isfinite(x) and lo <= x <= hi
@@ -77,9 +118,7 @@ def fetch(coords):
     qs=urlencode({'latitude':','.join(str(x[0]) for x in coords),'longitude':','.join(str(x[1]) for x in coords),'hourly':','.join(FIELDS),'timezone':'GMT','timeformat':'unixtime','forecast_days':4})
     req=Request(SOURCE+'?'+qs,headers={'User-Agent':'NaviRadar/0.2 (personal non-commercial)','Accept':'application/json'})
     try:
-        with build_opener(NoRedirect()).open(req,timeout=10) as res:
-            raw=res.read(MAX_BODY+1)
-        if len(raw)>MAX_BODY: raise DataError('response_too_large')
+        raw=read_public(req, MAX_BODY)
         payload=json.loads(raw)
     except DataError: raise
     except Exception as e: raise DataError('forecast_unavailable:'+type(e).__name__) from None
