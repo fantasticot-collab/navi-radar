@@ -1,6 +1,6 @@
 import io
 import unittest
-from unittest.mock import Mock
+from unittest.mock import MagicMock
 from urllib.error import HTTPError, URLError
 from urllib.request import Request
 from radar import DataError, read_public, UPSTREAM_TIMEOUT_SECONDS
@@ -9,7 +9,7 @@ import observations as obs
 class TimeoutTests(unittest.TestCase):
     def setUp(self):
         self.req = Request('https://api.open-meteo.com/v1/forecast?private_test_marker=1')
-        self.opener = Mock()
+        self.opener = MagicMock()
 
     def test_timeout_is_25_and_success(self):
         response = self.opener.open.return_value.__enter__.return_value
