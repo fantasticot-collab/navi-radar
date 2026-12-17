@@ -31,7 +31,9 @@ LINKS = {
  'economy': [('日銀 時系列統計','https://www.stat-search.boj.or.jp/'),('財務省','https://www.mof.go.jp/')],
  'news': [('財務省','https://www.mof.go.jp/'),('国土交通省','https://www.mlit.go.jp/'),('日本銀行','https://www.boj.or.jp/')],
 }
+from news_digest import NEWS_FEEDS, digest as select_news
 from jma_forecast import URLS as JMA_FORECAST_URLS, AREAS as JMA_AREAS
+FEEDS.update({k:(v[0],v[1]) for k,v in NEWS_FEEDS.items()})
 ALLOWED={u for u,_ in FEEDS.values()}|{MAPS,FX,USGS,FORECAST,AIR,GEO}|JMA_FORECAST_URLS
 _LOCK=threading.Lock(); _CACHE={}; _CALLS=[]; _HEALTH={}
 _MAX=2_000_000
@@ -105,6 +107,9 @@ def feed(name, limit=12, fetcher=retrieve):
     url,label=FEEDS[name]
     try:
         raw,t,c=fetcher(url,None,300); rows=parse_feed(raw,limit)
+        if name in NEWS_FEEDS:
+            for row in rows: row.pop('summary',None)
+            return envelope(url,t,c,source=label,entries=rows,notice='個人用RSS購読の見出し・リンク。発表時刻と事実は別途確認。再配信しない。')
         return envelope(url,t,c,source=label,entries=rows,notice='公開フィードの見出し・発表時刻。順序は配信元のまま。空でも警報解除・災害なしを意味しない。JMA長期フィードは毎時更新。現在の警報状態や本文の地域適用は未解析。')
     except Exception as e: return error(url,e)
 
@@ -183,7 +188,7 @@ def official_links(topic):
 
 def status():
     with _LOCK: health=dict(_HEALTH); calls=sum(t>time.time()-86400 for t in _CALLS)
-    return {'version':VERSION,'status':'OK','mode':'read_only','feeds':list(FEEDS),'jma_forecast_areas':list(JMA_AREAS),'link_only_topics':list(LINKS),'provider_http_checks':health,'public_data_request_budget_24h':240,'requests_used_process_local':calls,'route_forecast_separate_budget':300,'budget_persistent':False,'no_paid_fallback':True,'upstream_socket_timeout_seconds':UPSTREAM_TIMEOUT_SECONDS,'automatic_upstream_retries':0,'bundle_execution':'sequential; prefer single calls when caller deadline is unknown','monitoring':'on demand only; no autonomous polling','notice':'HTTP成功は内容や鮮度の確認と異なる。再起動でキャッシュと予算カウンタはリセット。'}
+    return {'version':VERSION,'status':'OK','mode':'read_only','feeds':list(FEEDS),'jma_forecast_areas':list(JMA_AREAS),'news_feeds':list(NEWS_FEEDS),'link_only_topics':list(LINKS),'provider_http_checks':health,'public_data_request_budget_24h':240,'requests_used_process_local':calls,'route_forecast_separate_budget':300,'budget_persistent':False,'no_paid_fallback':True,'upstream_socket_timeout_seconds':UPSTREAM_TIMEOUT_SECONDS,'automatic_upstream_retries':0,'bundle_execution':'sequential; prefer single calls when caller deadline is unknown','monitoring':'on demand only; no autonomous polling','notice':'HTTP成功は内容や鮮度の確認と異なる。再起動でキャッシュと予算カウンタはリセット。'}
 
 
 def _bundle_result(results):
