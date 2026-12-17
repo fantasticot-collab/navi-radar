@@ -31,7 +31,8 @@ LINKS = {
  'economy': [('日銀 時系列統計','https://www.stat-search.boj.or.jp/'),('財務省','https://www.mof.go.jp/')],
  'news': [('財務省','https://www.mof.go.jp/'),('国土交通省','https://www.mlit.go.jp/'),('日本銀行','https://www.boj.or.jp/')],
 }
-ALLOWED={u for u,_ in FEEDS.values()}|{MAPS,FX,USGS,FORECAST,AIR,GEO}
+from jma_forecast import URLS as JMA_FORECAST_URLS, AREAS as JMA_AREAS
+ALLOWED={u for u,_ in FEEDS.values()}|{MAPS,FX,USGS,FORECAST,AIR,GEO}|JMA_FORECAST_URLS
 _LOCK=threading.Lock(); _CACHE={}; _CALLS=[]; _HEALTH={}
 _MAX=2_000_000
 RADAR_MAX_FRAME_AGE=1200  # provisional: 20 minutes
@@ -182,7 +183,7 @@ def official_links(topic):
 
 def status():
     with _LOCK: health=dict(_HEALTH); calls=sum(t>time.time()-86400 for t in _CALLS)
-    return {'version':VERSION,'status':'OK','mode':'read_only','feeds':list(FEEDS),'link_only_topics':list(LINKS),'provider_http_checks':health,'public_data_request_budget_24h':240,'requests_used_process_local':calls,'route_forecast_separate_budget':300,'budget_persistent':False,'no_paid_fallback':True,'upstream_socket_timeout_seconds':UPSTREAM_TIMEOUT_SECONDS,'automatic_upstream_retries':0,'bundle_execution':'sequential; prefer single calls when caller deadline is unknown','monitoring':'on demand only; no autonomous polling','notice':'HTTP成功は内容や鮮度の確認と異なる。再起動でキャッシュと予算カウンタはリセット。'}
+    return {'version':VERSION,'status':'OK','mode':'read_only','feeds':list(FEEDS),'jma_forecast_areas':list(JMA_AREAS),'link_only_topics':list(LINKS),'provider_http_checks':health,'public_data_request_budget_24h':240,'requests_used_process_local':calls,'route_forecast_separate_budget':300,'budget_persistent':False,'no_paid_fallback':True,'upstream_socket_timeout_seconds':UPSTREAM_TIMEOUT_SECONDS,'automatic_upstream_retries':0,'bundle_execution':'sequential; prefer single calls when caller deadline is unknown','monitoring':'on demand only; no autonomous polling','notice':'HTTP成功は内容や鮮度の確認と異なる。再起動でキャッシュと予算カウンタはリセット。'}
 
 
 def _bundle_result(results):
