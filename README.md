@@ -67,3 +67,8 @@ RainViewerの現行16進数フレームIDと旧数字IDに対応。固定ホス�
 - No automatic upstream retries, no extra provider requests, no change to authorization, allowlist, redirect refusal, freshness gates, rate caps, or travel safety policy. Prefer individual calls when caller deadline is unknown.
 - Recommended caller contract: separate cold-start readiness from observation; allow up to 120 seconds for readiness only where supported; do not interpret a cold-start timeout as upstream failure. Retry once only for transient failures within existing limits; do not retry 400/401/403/404 blindly; respect 429 and provider guidance.
 - Candidate only: no production deployment or live provider verification. Full regression and cold/warm live tests required before release.
+
+## v0.3.3-rc1 JMA regional forecast candidate
+- New `radar_jma_forecast(area)` for `osaka`, `hyogo_south`, `hyogo_north`; allowlisted JMA official website JSON only, shared request budget and 25-second socket timeout. No key or paid service.
+- Short-term forecast only, 6-hour probability windows, publication timestamp checked against 05/11/17 JST routine release with provisional 30-minute grace, retrieval age separately checked. Reject stale or future reports, invalid region/schema/intervals. A web JSON endpoint is not a guaranteed public API contract. No hourly interpolation, no claim of rain absence or route clearance.
+- Existing 12 tools remain unchanged in behavior; new tool is additive. Open-Meteo retained, no automatic retries or switch that hides errors. JMA XML/RSS and non-weather functions unchanged. Caller/tool refresh, real JMA connectivity and warning/radar verification still required. Candidate, not deployed.
