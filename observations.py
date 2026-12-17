@@ -2,10 +2,10 @@
 from __future__ import annotations
 import json, math, re, threading, time
 from datetime import datetime, timezone, date
-from urllib.request import Request, build_opener
+from urllib.request import Request
 from urllib.parse import urlencode, urlsplit
 from xml.etree import ElementTree as ET
-from radar import NoRedirect, DataError, number, jst, VERSION
+from radar import DataError, number, jst, VERSION, read_public, UPSTREAM_TIMEOUT_SECONDS
 
 FEEDS = {
  'jma_weather': ('https://www.data.jma.go.jp/developer/xml/feed/extra_l.xml', '気象庁 随時情報（長期）'),
@@ -49,11 +49,11 @@ def retrieve(url, params=None, ttl=300):
         _CALLS.append(now)
     try:
         req=Request(key,headers={'User-Agent':'NaviRadar/0.2 (personal non-commercial)','Accept':'application/json, application/atom+xml, application/rss+xml, application/xml, text/xml, */*'})
-        with build_opener(NoRedirect()).open(req,timeout=9) as res: raw=res.read(_MAX+1)
-        if len(raw)>_MAX: raise DataError('response_too_large')
+        raw=read_public(req, _MAX)
     except Exception as e:
-        with _LOCK: _HEALTH[url]={'status':'fetch_failed','checked_at_jst':jst(time.time())}
-        raise DataError('fetch_failed:'+type(e).__name__) from None
+        detail=str(e) if isinstance(e, DataError) else 'fetch_failed:'+type(e).__name__
+        with _LOCK: _HEALTH[url]={'status':'fetch_failed','error':detail,'checked_at_jst':jst(time.time())}
+        raise DataError(detail) from None
     t=time.time()
     with _LOCK:
         if len(_CACHE)>=64: _CACHE.pop(next(iter(_CACHE)))
@@ -182,7 +182,7 @@ def official_links(topic):
 
 def status():
     with _LOCK: health=dict(_HEALTH); calls=sum(t>time.time()-86400 for t in _CALLS)
-    return {'version':VERSION,'status':'OK','mode':'read_only','feeds':list(FEEDS),'link_only_topics':list(LINKS),'provider_http_checks':health,'public_data_request_budget_24h':240,'requests_used_process_local':calls,'route_forecast_separate_budget':300,'budget_persistent':False,'no_paid_fallback':True,'monitoring':'on demand only; no autonomous polling','notice':'HTTP成功は内容や鮮度の確認と異なる。再起動でキャッシュと予算カウンタはリセット。'}
+    return {'version':VERSION,'status':'OK','mode':'read_only','feeds':list(FEEDS),'link_only_topics':list(LINKS),'provider_http_checks':health,'public_data_request_budget_24h':240,'requests_used_process_local':calls,'route_forecast_separate_budget':300,'budget_persistent':False,'no_paid_fallback':True,'upstream_socket_timeout_seconds':UPSTREAM_TIMEOUT_SECONDS,'automatic_upstream_retries':0,'bundle_execution':'sequential; prefer single calls when caller deadline is unknown','monitoring':'on demand only; no autonomous polling','notice':'HTTP成功は内容や鮮度の確認と異なる。再起動でキャッシュと予算カウンタはリセット。'}
 
 
 def _bundle_result(results):
