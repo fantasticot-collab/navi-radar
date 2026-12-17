@@ -60,3 +60,10 @@
 経路予報格子の球面距離15km以内、UTC時間境界、モデル生成時刻未確認の明示。RainViewer最新フレーム20分以内・メタデータ5分以内を評価時点で確認。未来時刻の許容は120秒。閾値は暫定、実測による予報精度改善は未証明。画像判読・警報判定・通信予算・認証・既存雨判定は変更なし。
 
 RainViewerの現行16進数フレームIDと旧数字IDに対応。固定ホスト・固定パス接頭辞・安全な識別子制限は維持。
+
+## v0.3.2-rc1 timeout resilience candidate
+- External request socket timeout: 25 seconds (previously 9/10). This is not an end-to-end deadline. DNS, cold start, MCP caller deadlines and sequential bundles are separate.
+- Preserve numeric HTTP error codes, distinguish upstream timeout, network error, rejected redirect and oversized body. Log only fixed provider host, HTTP status, classified outcome and elapsed milliseconds. No query strings or bodies in logs.
+- No automatic upstream retries, no extra provider requests, no change to authorization, allowlist, redirect refusal, freshness gates, rate caps, or travel safety policy. Prefer individual calls when caller deadline is unknown.
+- Recommended caller contract: separate cold-start readiness from observation; allow up to 120 seconds for readiness only where supported; do not interpret a cold-start timeout as upstream failure. Retry once only for transient failures within existing limits; do not retry 400/401/403/404 blindly; respect 429 and provider guidance.
+- Candidate only: no production deployment or live provider verification. Full regression and cold/warm live tests required before release.
