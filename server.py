@@ -6,6 +6,7 @@ from mcp.types import ToolAnnotations
 from radar_auth import RadarAuth
 from radar import assess_route
 import observations as obs
+from jma_forecast import forecast as jma_forecast
 
 port = int(os.getenv('PORT', '8000'))
 mcp = FastMCP('Navi Radar', host='0.0.0.0', port=port,
@@ -19,7 +20,7 @@ READ = ToolAnnotations(readOnlyHint=True, destructiveHint=False,
 def radar_status() -> dict:
     """Check authenticated Navi Radar connectivity and capabilities; no observation API calls."""
     return {**obs.status(), 'status': 'ok', 'authentication': 'OAuth RS256 + subject + scope',
-            'tool_count': 12, 'observation_api_calls_this_request': 0}
+            'tool_count': 13, 'observation_api_calls_this_request': 0}
 
 @mcp.tool(annotations=READ)
 def radar_assess_route(points:list[dict])->dict:
@@ -29,6 +30,10 @@ def radar_assess_route(points:list[dict])->dict:
 def radar_weather(latitude:float,longitude:float,hours:int=24)->dict:
     """Hourly forecast for coarse public coordinates, 1–48 hours. Not observed weather."""
     return obs.hourly('weather',latitude,longitude,hours)
+@mcp.tool(annotations=READ)
+def radar_jma_forecast(area:str)->dict:
+    """JMA official regional six-hour precipitation probability and weather text. Areas: osaka, hyogo_south, hyogo_north. No hourly or point inference; not a safety clearance."""
+    return jma_forecast(area,obs.retrieve)
 @mcp.tool(annotations=READ)
 def radar_air_quality(latitude:float,longitude:float,hours:int=24)->dict:
     """Hourly modeled air quality for public coarse coordinates, 1–48 hours."""
