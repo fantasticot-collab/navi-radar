@@ -40,6 +40,6 @@ class BundleTests(unittest.TestCase):
         src=Path(__file__).with_name('server.py').read_text()
         tree=ast.parse(src)
         names={n.name for n in tree.body if isinstance(n,ast.FunctionDef) and any(isinstance(d,ast.Call) and isinstance(d.func,ast.Attribute) and d.func.attr=='tool' for d in n.decorator_list)}
-        self.assertEqual(names,{'radar_status','radar_assess_route','radar_weather','radar_jma_forecast','radar_air_quality','radar_geocode','radar_rain_images','radar_official_feed','radar_earthquakes','radar_exchange_rate','radar_official_links','radar_feed_bundle','radar_local_overview'})
+        self.assertEqual(names,{'radar_status','radar_assess_route','radar_weather','radar_jma_forecast','radar_air_quality','radar_geocode','radar_rain_images','radar_official_feed','radar_news_digest','radar_earthquakes','radar_exchange_rate','radar_official_links','radar_feed_bundle','radar_local_overview'})
         self.assertIn('app = RadarAuth.from_env(mcp.streamable_http_app())',src)
         self.assertNotIn('RADAR_ALLOW_PUBLIC',src)
