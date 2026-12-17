@@ -5,7 +5,7 @@ from datetime import datetime, timezone, date
 from urllib.request import Request
 from urllib.parse import urlencode, urlsplit
 from xml.etree import ElementTree as ET
-from radar import DataError, number, jst, VERSION, read_public, UPSTREAM_TIMEOUT_SECONDS
+from radar import YAHOO_RADAR, yahoo_radar_link, DataError, number, jst, VERSION, read_public, UPSTREAM_TIMEOUT_SECONDS
 
 FEEDS = {
  'jma_weather': ('https://www.data.jma.go.jp/developer/xml/feed/extra_l.xml', '気象庁 随時情報（長期）'),
@@ -26,7 +26,7 @@ LINKS = {
  'road': [('JARTIC 道路交通情報','https://www.jartic.or.jp/'),('JARTIC オープンデータ（規約同意が必要なAPIあり）','https://www.jartic.or.jp/service/opendata/')],
  'rail': [('JR西日本 列車運行情報入口','https://www.jr-odekake.net/'),('ODPT 登録制開発者サイト','https://developer.odpt.org/')],
  'stock': [('バンダイ ガシャポンどこ？','https://www.gashapon.jp/shop/gplus.php')],
- 'radar': [('気象庁 雨雲の動き','https://www.jma.go.jp/bosai/rain/'),('RainViewer','https://www.rainviewer.com/')],
+ 'radar': [('気象庁 雨雲の動き','https://www.jma.go.jp/bosai/rain/'),('RainViewer','https://www.rainviewer.com/'),('Yahoo!天気・災害 雨雲レーダー',YAHOO_RADAR)],
  'disaster': [('気象庁 防災気象情報','https://www.jma.go.jp/jma/bosaiinfo/rain_portal.html'),('気象庁 XML配信仕様','https://xml.kishou.go.jp/xmlpull.html')],
  'economy': [('日銀 時系列統計','https://www.stat-search.boj.or.jp/'),('財務省','https://www.mof.go.jp/')],
  'news': [('財務省','https://www.mof.go.jp/'),('国土交通省','https://www.mlit.go.jp/'),('日本銀行','https://www.boj.or.jp/')],
@@ -164,6 +164,7 @@ def fx(base='USD',quote='JPY',fetcher=retrieve):
 def hourly(kind,latitude,longitude,hours=24,fetcher=retrieve):
     if kind not in ('weather','air') or not number(latitude,-90,90) or not number(longitude,-180,180) or type(hours) is not int or not 1<=hours<=48: return {'status':'INVALID_INPUT'}
     url=FORECAST if kind=='weather' else AIR
+    manual = {'yahoo_radar_link': yahoo_radar_link(latitude, longitude)} if kind == 'weather' else {}
     fields=('temperature_2m','relative_humidity_2m','precipitation_probability','precipitation','weather_code','wind_speed_10m','wind_gusts_10m') if kind=='weather' else ('pm2_5','pm10','nitrogen_dioxide','ozone')
     try:
         d,t,c=get_json(url,{'latitude':round(latitude,2),'longitude':round(longitude,2),'hourly':','.join(fields),'timezone':'GMT','timeformat':'unixtime','forecast_hours':hours},300,fetcher)
@@ -171,8 +172,8 @@ def hourly(kind,latitude,longitude,hours=24,fetcher=retrieve):
         if d.get('utc_offset_seconds')!=0 or not isinstance(times,list) or not 1<=len(times)<=hours or any(type(x) is not int for x in times) or any(b-a!=3600 for a,b in zip(times,times[1:])): raise DataError('invalid_timeline')
         if any(not isinstance(h.get(k),list) or len(h[k])!=len(times) or not isinstance(units.get(k),str) for k in fields): raise DataError('invalid_hourly_fields')
         rows=[{'time_jst':jst(ts),**{k:h[k][i] if number(h[k][i],-1e6,1e6) else None for k in fields}} for i,ts in enumerate(times)]
-        return envelope(url,t,c,source='Open-Meteo'+(' / CAMS' if kind=='air' else ''),units={k:units[k] for k in fields},grid=[d.get('latitude'),d.get('longitude')],hours=rows,notice='モデル予報であり実測ではない。欠測はnull。')
-    except Exception as e: return error(url,e)
+        return envelope(url,t,c,**manual,source='Open-Meteo'+(' / CAMS' if kind=='air' else ''),units={k:units[k] for k in fields},grid=[d.get('latitude'),d.get('longitude')],hours=rows,notice='モデル予報であり実測ではない。欠測はnull。')
+    except Exception as e: return {**error(url,e), **manual}
 
 def geocode(city,fetcher=retrieve):
     if not isinstance(city,str) or not 2<=len(city)<=60 or any(c.isdigit() for c in city): return {'status':'INVALID_INPUT','notice':'公開の市区町村名のみ。住所や個人情報は入力しない。'}

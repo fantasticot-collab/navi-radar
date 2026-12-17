@@ -85,6 +85,16 @@ def stamp(s):
 
 def jst(t): return datetime.fromtimestamp(t,JST).isoformat()
 
+YAHOO_RADAR = 'https://weather.yahoo.co.jp/weather/zoomradar/'
+
+
+def yahoo_radar_link(lat, lon):
+    """Build a human-only link locally. Never fetch or parse Yahoo content."""
+    query = urlencode({'lat': f'{lat:.2f}', 'lon': f'{lon:.2f}', 'z': 11})
+    return {'status': 'LINK_ONLY', 'name': 'Yahoo!天気・災害 雨雲レーダー',
+            'url': YAHOO_RADAR + '?' + query, 'live_data_retrieved': False}
+
+
 def validate_points(points, now):
     if not isinstance(points,list) or not 1<=len(points)<=MAX_POINTS: raise ValueError('地点数は1〜8')
     out=[]
@@ -174,6 +184,7 @@ def assess_route(points, *, now=None, fetcher=fetch):
     try: validated=validate_points(points,now)
     except (ValueError,TypeError,OverflowError) as e: return dict(base,status='HOLD',error=str(e),points=[])
     coords=list(dict.fromkeys((p[1],p[2]) for p in validated))
+    base['yahoo_radar_links'] = [yahoo_radar_link(lat, lon) for lat, lon in coords]
     try:
         data,retrieved,cached=fetcher(coords)
         if len(data)!=len(coords): raise DataError('unexpected_response_count')

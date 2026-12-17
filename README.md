@@ -75,3 +75,11 @@ RainViewerの現行16進数フレームIDと旧数字IDに対応。固定ホス�
 
 ## v0.3.4-rc1 general news candidate
 Private RSS headline reading only; no publication, full article collection or paid fallback. Five publisher-listed feeds: nippon.com News (general), ITmedia NEWS domestic and science, Mynavi work/life and sports. Official directories: https://www.nippon.com/ja/rss_list/ https://www.nippon.com/ja/copyright/ https://corp.itmedia.co.jp/media/rss_list/ https://corp.itmedia.co.jp/media/image/ https://news.mynavi.jp/top/notice/rss/ . Default digest uses 3 feeds, shared existing observation budget, 48-hour freshness with timezone-aware dates, exact normalized title/URL dedup, max 3 per category (2 unclassified), max 6 general publisher or 3 each specialist. No official-feed filler; report missing fields and partial failures. Keyword category heuristics and source diversity are not editorial ranking or proven nationwide coverage. NHK/Yahoo/other feeds pending availability and terms verification; no bypass. Live feed access and full regression not yet verified. Existing weather, economics, earthquake and other tools retained. Candidate only.
+
+### Yahoo!天気・災害の手動確認
+radar_weather（radar_local_overview 内を含む）の yahoo_radar_link、
+radar_assess_route の yahoo_radar_links（重複地点を除く入力順）、
+radar_official_links の radar に雨雲レーダーへのリンクを追加。
+LINK_ONLY は利用者がブラウザで開くための案内。開くと地点別URLの概略座標（小数2桁）がYahoo!に送信される。
+RadarはYahoo!への通信・情報取得・解析を行わず、降雨判定や radar_checked には影響しない。
+https://developer.yahoo.co.jp/webapi/map/ 「Yahoo! Open Local Platformの利用方法」第9項参照。
