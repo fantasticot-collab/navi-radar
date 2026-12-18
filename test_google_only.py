@@ -37,7 +37,7 @@ class GoogleOnly(unittest.TestCase):
                 data.append(dict(interval=dict(startTime=self.ns['jst'](T+i*3600),
                     endTime=self.ns['jst'](T+(i+1)*3600)),precipitation=dict(probability=dict(percent=pct),
                     qpf=dict(quantity=0,unit='MILLIMETERS')),weatherCondition=dict(type='CLEAR'),
-                    thunderstormProbability=0))
+                    ))
             return BytesIO(json.dumps(dict(forecastHours=data)).encode())
         out=StringIO()
         with patch('time.time',return_value=T),patch('urllib.request.build_opener') as op,patch(
@@ -47,6 +47,8 @@ class GoogleOnly(unittest.TestCase):
         self.assertEqual(len(urls),4)
         self.assertEqual(len(set(urls)),4)
         self.assertIn('24/24',out.getvalue())
+        self.assertEqual(out.getvalue().count('雷雨確率：日本では提供なし'),1)
+        self.assertNotIn('雷欠測',out.getvalue())
         self.assertIn('D 50% 0mm 回避',out.getvalue())
         self.assertIn('A 40% 0mm 保留',out.getvalue())
         self.assertNotIn(KEY,out.getvalue())
@@ -61,3 +63,11 @@ class GoogleOnly(unittest.TestCase):
             self.assertNotIn(KEY,out.getvalue())
             self.assertIn('保留',out.getvalue())
             self.assertNotIn('24/24',out.getvalue())
+
+    def test_japan_omitted_thunder(self):
+        omitted = self.ns['JP_NOT_PROVIDED']
+        for p,mm,c,expected in [(0,0,'CLEAR','NO_RAIN_SIGNAL'),(10,0,'CLEAR','HOLD'),
+                                (40,0,'CLEAR','HOLD'), (41,0,'CLEAR','AVOID'),
+                                (0,0,'HEAVY_THUNDERSTORM','AVOID'),(0,0,'FOG','HOLD'),
+                                (0,1,'CLOUDY','AVOID'),(0,0,None,'HOLD')]:
+            self.assertEqual(self.ns['classify']((T,p,mm,c,omitted))[0], expected)
