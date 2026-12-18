@@ -1,3 +1,33 @@
+# Navi Radar v0.3.5-rc1 | Google 経路判定（配備前）
+
+`radar_assess_route` の署名は既存のまま。大阪・兵庫の概略地点向け。通常の
+`radar_weather`、`radar_local_overview` は従来の Open-Meteo。気象庁も独立。
+Google の経路判定は他社の値を混ぜない。Colab のデモキーや試験コードは不要。
+
+### 設定と確認
+
+- `RADAR_ROUTE_PROVIDER` 未設定または `open-meteo` なら従来動作。
+  `google` を指定して `GOOGLE_WEATHER_API_KEY` に Weather API 専用の標準キーをシークレットとして設定する。
+  不明なプロバイダーや Google 選択中のキー不足は HOLD。Google が失敗しても他社へ自動転送しない。
+- キー種別の自動判別はできない。デモキー使用禁止。標準キーの発行・課金設定・利用条件と
+  Google 側の割り当ては事前確認。キーはコード、MCP 引数、ログ、チャットに入れない。
+- `radar_status.route_config` は選択中のプロバイダーとキー設定有無のみを確認し、認証試験はしない。
+  テストは python -m unittest discover -v。配備後の確認は公開地点の短い時間窓で source と対象時刻を照合。
+  切り戻しはプロバイダーを open-meteo に戻す。
+- Google への送信は小数2桁座標、時間数、単位、ページ指定と認証用ヘッダー。地点名、勤務情報は送らない。
+  出力には Google Maps と 気象データ提供：[株式会社ウェザーニューズ](https://jp.weathernews.com/) の表示を維持。
+  https://developers.google.com/maps/documentation/weather/policies
+- 1時間値は開始時刻を含み終了時刻を含まない。開始＝終了は該当する1時間。
+  現在時をまたいで過去の予報が必要な場合は HOLD。同一座標をまとめ、24時間ごとにページを取得。
+  予報の保存・再試行なし。日本向け雷雨確率の省略は0%と解釈しない。
+  降水確率40%超・降水量正・雨雪雷の天気は AVOID。1～40%や不明は HOLD。
+  既に確認された危険は他地点の取得失敗より優先。雨雲・路面・警報・走行可否は未判定。
+- 事前にページ数を予約し、失敗分も含め直近24時間30回、既存の経路枠も共用。
+  SQLite は時刻と予約件数だけを保持する。保存先は `RADAR_GOOGLE_BUDGET_DB`（既定 radar-google-budget.sqlite3）。
+  DB 障害時は HOLD。複数インスタンスや一時ディスク交換によるリセット、他アプリからの使用は防げず、無料保証はない。
+
+---
+
 # Navi Radar v0.3.1 | 統合観測プラグイン
 
 1 GitHub repository / 1 Render service / 1 MCP endpoint (`/mcp`)。Navi Councilとは独立。個人・非商用の読み取り用途に限定。有料APIへのフォールバックなし。**全MCP通信にOAuth必須。v0.2.2-auth-testで接続済みの認証設定を維持。v0.3.0の実環境検証は別途必要。**
