@@ -47,7 +47,7 @@ class GoogleOnly(unittest.TestCase):
         self.assertEqual(len(urls),4)
         self.assertEqual(len(set(urls)),4)
         self.assertIn('24/24',out.getvalue())
-        self.assertEqual(out.getvalue().count('雷雨確率：日本では提供なし'),1)
+        self.assertEqual(out.getvalue().count('日本では雷雨確率は提供されていません'),1)
         self.assertNotIn('雷欠測',out.getvalue())
         self.assertIn('D 50% 0mm 回避',out.getvalue())
         self.assertIn('A 40% 0mm 保留',out.getvalue())
