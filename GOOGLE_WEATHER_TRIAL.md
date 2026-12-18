@@ -18,3 +18,7 @@ Google成功時にOpen-Meteoへ最大4件、気象庁へ最大3区域の追加�
 - https://developers.google.com/maps/documentation/weather/policies
 - https://open-meteo.com/en/docs
 - https://www.jma.go.jp/bosai/forecast/
+
+## 試験専用の環境変数（任意）
+
+対話端末で python3 google_weather_trial.py --demo-env を実行したときだけ GOOGLE_WEATHER_DEMO_KEY を参照する。シークレット管理機能から試験プロセスだけに渡す。値をコマンド行やソースに書かない。読み取り時に子プロセスの環境から削除するが、親の環境には影響しない。未設定なら通信しない。GOOGLE_WEATHER_API_KEY は参照しない。Render本番への設定不要。

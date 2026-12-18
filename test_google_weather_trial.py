@@ -79,3 +79,35 @@ class Demo(unittest.TestCase):
         self.assertIn(radar.jst(T)+' | 15% / 0.2mm | 90% / 1mm', out.getvalue())
         self.assertIn('未確認', out.getvalue())
         self.assertIn(g.CREDIT, out.getvalue())
+
+
+class KeySource(unittest.TestCase):
+    @patch.dict(g.os.environ, {'GOOGLE_WEATHER_API_KEY': 'production-placeholder'}, clear=True)
+    def test_no_production_fallback(self):
+        with patch.object(g, 'trial') as trial, patch.object(g.getpass, 'getpass') as ask:
+            self.assertEqual(g.run_once([P], use_env=True), ('MISSING_DEMO_KEY', []))
+            trial.assert_not_called()
+            ask.assert_not_called()
+
+    @patch.dict(g.os.environ, {g.DEMO_ENV: K}, clear=True)
+    def test_env_only_once(self):
+        out = io.StringIO()
+        with patch.object(g, 'trial', return_value=('OK', [])) as trial, redirect_stdout(out):
+            self.assertEqual(g.run_once([P], use_env=True), ('OK', []))
+            self.assertEqual(g.run_once([P], use_env=True)[0], 'MISSING_DEMO_KEY')
+            trial.assert_called_once_with([P], K)
+        self.assertNotIn(K, out.getvalue())
+
+    @patch.dict(g.os.environ, {g.DEMO_ENV: 'ignored'}, clear=True)
+    def test_default_asks(self):
+        with patch.object(g.getpass, 'getpass', return_value=K), patch.object(g, 'trial') as trial:
+            g.run_once([P])
+            trial.assert_called_once_with([P], K)
+
+    def test_unsafe_prompt_stops(self):
+        def unsafe(*args):
+            g.warnings.warn('echo', g.getpass.GetPassWarning)
+        with patch.object(g.getpass, 'getpass', unsafe), patch.object(g, 'trial') as trial:
+            with self.assertRaises(g.getpass.GetPassWarning):
+                g.run_once([P])
+            trial.assert_not_called()

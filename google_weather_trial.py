@@ -1,5 +1,6 @@
 """Manual, private Japan-only Weather API demo. Never imported by the MCP server."""
 import getpass
+import os
 import json
 import sys
 import time
@@ -101,7 +102,29 @@ def show(results):
     print('確率の定義は提供元で異なります。試験用。雨雲・路面・警報は未確認。')
 
 
+DEMO_ENV = 'GOOGLE_WEATHER_DEMO_KEY'
+
+
+def run_once(points, *, use_env=False):
+    """Never accept a key on the command line or fall back to a production key."""
+    if use_env:
+        key = os.environ.pop(DEMO_ENV, '').strip()
+        if not key:
+            return 'MISSING_DEMO_KEY', []
+    else:
+        with warnings.catch_warnings():
+            warnings.simplefilter('error', getpass.GetPassWarning)
+            key = getpass.getpass('Google Maps デモキー（非表示）: ').strip()
+    try:
+        return trial(points, key)
+    finally:
+        del key
+
+
 def main():
+    if sys.argv[1:] not in ([], ['--demo-env']):
+        sys.exit('オプションは --demo-env のみ。キーを引数に指定しないでください。')
+    use_env = bool(sys.argv[1:])
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         sys.exit('対話端末でのみ実行可能')
     print('試験専用。大阪・兵庫の公開地点のみ。GoogleとOpen-Meteoに概略座標、気象庁に府県コードを送信。')
@@ -116,11 +139,7 @@ def main():
             points.append((float(lat), float(lon), area))
         if not points:
             return
-        with warnings.catch_warnings():
-            warnings.simplefilter('error', getpass.GetPassWarning)
-            key = getpass.getpass('Google Maps デモキー（非表示）: ').strip()
-        status, results = trial(points, key)
-        del key
+        status, results = run_once(points, use_env=use_env)
     except (ValueError, EOFError, getpass.GetPassWarning, KeyboardInterrupt):
         sys.exit('入力中止')
     if status != 'OK':
