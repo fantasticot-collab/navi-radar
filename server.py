@@ -6,6 +6,7 @@ from mcp.types import ToolAnnotations
 from radar_auth import RadarAuth
 from radar import assess_route
 import observations as obs
+import google_route
 from jma_forecast import forecast as jma_forecast
 
 port = int(os.getenv('PORT', '8000'))
@@ -20,12 +21,14 @@ READ = ToolAnnotations(readOnlyHint=True, destructiveHint=False,
 def radar_status() -> dict:
     """Check authenticated Navi Radar connectivity and capabilities; no observation API calls."""
     return {**obs.status(), 'status': 'ok', 'authentication': 'OAuth RS256 + subject + scope',
-            'tool_count': 14, 'observation_api_calls_this_request': 0}
+            'route_config': google_route.config(), 'tool_count': 14, 'observation_api_calls_this_request': 0}
 
 @mcp.tool(annotations=READ)
 def radar_assess_route(points:list[dict])->dict:
-    """1–8 coarse public points with latitude, longitude, start/end ISO8601 offset, optional public label. Never pass private addresses or personal schedules. Forecast only; NO_RAIN_SIGNAL is NOT permission to ride. Check actual radar and warnings."""
-    return assess_route(points)
+    """1–8 coarse public points with latitude, longitude, start/end ISO8601 offset, optional public label. Never pass private addresses or personal schedules. When using Google Maps, retain source attribution and use Osaka/Hyogo only. Forecast only; NO_RAIN_SIGNAL is NOT permission to ride. Check actual radar and warnings."""
+    if google_route.mode() == 'open-meteo':
+        return assess_route(points)
+    return google_route.assess(points)
 @mcp.tool(annotations=READ)
 def radar_weather(latitude:float,longitude:float,hours:int=24)->dict:
     """Hourly forecast for coarse public coordinates, 1–48 hours. Not observed weather."""

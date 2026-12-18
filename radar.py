@@ -6,7 +6,7 @@ from urllib.parse import urlencode, urlsplit
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
-VERSION = '0.3.4-rc1'
+VERSION = '0.3.5-rc1'
 SOURCE = 'https://api.open-meteo.com/v1/forecast'
 JST = timezone(timedelta(hours=9))
 FIELDS = ('precipitation_probability', 'precipitation', 'weather_code')
