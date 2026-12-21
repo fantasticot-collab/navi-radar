@@ -152,7 +152,8 @@ def _chat_mount(inner):
         except Exception:return await reply(502,{'status':'UNAVAILABLE','request_id':d['request_id'],'query':d['query']})
     return app
 
-app = _chat_mount(RadarAuth.from_env(mcp.streamable_http_app()))
+app = RadarAuth.from_env(mcp.streamable_http_app())
+app = _chat_mount(app)
 if __name__ == '__main__':
     uvicorn.run(app, host='0.0.0.0', port=port, access_log=False)
 
